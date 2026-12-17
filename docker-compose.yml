@@ -1,0 +1,77 @@
+services:
+  # Automatically downloads offline models into ./models on first start (skips in <1s once downloaded)
+  model-init:
+    image: ${IMTTRANS_IMAGE:-ghcr.io/nicolas-li-dft/imttrans:latest}
+    container_name: imttrans-model-init
+    entrypoint: ["node", "scripts/setup.mjs"]
+    environment:
+      - MODEL_MIRROR=${MODEL_MIRROR:-cn}
+      - HF_ENDPOINT=${HF_ENDPOINT:-}
+    volumes:
+      - ./models:/app/models
+    restart: "no"
+
+  llama:
+    image: ${IMTTRANS_IMAGE:-ghcr.io/nicolas-li-dft/imttrans:latest}
+    container_name: imttrans-llama
+    restart: unless-stopped
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+    entrypoint: ["/opt/llama/llama-server"]
+    command:
+      - "-m"
+      - "/app/models/Hy-MT3-1.8B-Q4_K_M.gguf"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "3457"
+      - "-t"
+      - "${MT_THREADS:-12}"
+      - "-tb"
+      - "${MT_BATCH_THREADS:-14}"
+      - "-c"
+      - "2048"
+      - "-np"
+      - "1"
+      - "-ngl"
+      - "0"
+      - "--jinja"
+      - "--cache-prompt"
+      - "--reasoning"
+      - "off"
+      - "--no-webui"
+    volumes:
+      - ./models:/app/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:3457/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  imttrans:
+    image: ${IMTTRANS_IMAGE:-ghcr.io/nicolas-li-dft/imttrans:latest}
+    container_name: imttrans-app
+    restart: unless-stopped
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+      llama:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3456}:3456"
+    environment:
+      - PORT=3456
+      - HOST=0.0.0.0
+      - LLAMA_BASE_URL=http://llama:3457
+      - ASR_ONLINE_THREADS=${ASR_ONLINE_THREADS:-2}
+      - ASR_OFFLINE_THREADS=${ASR_OFFLINE_THREADS:-4}
+    volumes:
+      - ./models:/app/models
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:3456/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s

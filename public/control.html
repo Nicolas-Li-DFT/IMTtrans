@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IMTtrans · 会议实时翻译控制台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="control-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">译</div>
+        <div>
+          <h1>IMTtrans 会议同传控制台</h1>
+          <p id="brandSub">100% 本地 CPU 离线推理 · Qwen3-ASR / Parakeet + Hy-MT3-1.8B</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-chip" id="chipWs"><span class="dot"></span><span>连接中</span></div>
+        <div class="status-chip" id="chipEngine"><span class="dot"></span><span>引擎检查中</span></div>
+        <div class="status-chip" id="chipLatency">延迟: --</div>
+        <a class="btn btn-primary" href="/display" target="imttrans_display" id="btnOpenDisplay">打开独立字幕大屏 ↗</a>
+      </div>
+    </header>
+
+    <div class="notice-box" id="lanNotice">
+      当前通过局域网地址访问：你可以随时远程调节大屏样式、术语表与清屏；麦克风拾音请在本机 <code>http://localhost</code> 页面开启。
+    </div>
+
+    <div class="grid-main">
+      <!-- Left column: Mic, ASR/Accent Tuning, Context/Glossary, Live Log -->
+      <div>
+        <section class="card">
+          <div class="card-title">
+            <span>麦克风与语音识别控制</span>
+            <span id="lanInfo" style="font-weight:500;text-transform:none;color:var(--ui-muted);font-size:12px;"></span>
+          </div>
+
+          <div class="field">
+            <label>麦克风输入设备</label>
+            <div class="row">
+              <select id="micSelect" style="flex:1;"></select>
+              <button class="btn" id="btnRefreshMics">刷新设备</button>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <button class="btn btn-primary btn-lg" id="btnToggleMic" style="flex:1;">开始麦克风实时翻译</button>
+            <button class="btn btn-lg" id="btnPause">暂停</button>
+            <button class="btn btn-lg" id="btnClear">清屏</button>
+          </div>
+
+          <div class="vu-wrap" title="实时麦克风输入音量">
+            <div class="vu-fill" id="vuFill"></div>
+          </div>
+
+          <div class="field">
+            <label>高精度语音识别引擎（定稿通道，支持现场热切换）</label>
+            <select id="cAsrEngine">
+              <option value="qwen3">Qwen3-ASR 0.6B — 抗印度/新加坡重口音 + 抗吞音 + 中英混说 + 热词（推荐）</option>
+              <option value="parakeet">NVIDIA Parakeet-TDT 0.6B — 极速纯英高精度（仅英文会议）</option>
+              <option value="sensevoice">SenseVoice-Small — 超轻量极速（偏标准普通话/清晰英文）</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>翻译方向</label>
+            <div class="seg-group" data-setting="direction">
+              <button class="seg-btn" data-val="en2zh">英 → 中</button>
+              <button class="seg-btn" data-val="zh2en">中 → 英</button>
+              <button class="seg-btn" data-val="auto">中英自动双向</button>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>VAD 灵敏度阈值（越低越防吞音）<strong id="vVadThr">0.30</strong></label>
+              <input type="range" id="cVadThr" min="0.15" max="0.65" step="0.05" value="0.30" />
+            </div>
+            <div class="field">
+              <label>停顿断句时长 <strong id="vVadSil">0.70s</strong></label>
+              <input type="range" id="cVadSil" min="0.35" max="1.40" step="0.05" value="0.70" />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="cAccentStable" /> 重口音稳健模式（说话中仅显示淡色原文，等高精度定稿再出译文，避免草稿错词闪烁）
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cMicNs" /> 开启浏览器强降噪（默认关闭以保留吞音与弱尾音；仅现场极嘈杂时开启）
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cMicAec" /> 开启回声消除（默认关闭；仅本机同时外放会议声时开启）
+          </label>
+
+          <div class="field" style="margin-top:12px;margin-bottom:0;">
+            <label>开会前快速测试（输入文字直推大屏，无需开口）</label>
+            <div class="row">
+              <input type="text" id="testInput" placeholder="例如：Welcome everyone to today's quarterly product review." style="flex:1;" />
+              <button class="btn" id="btnTestSend">测试上屏</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>会议背景、口音纠错与专有术语表</span>
+            <button class="btn" id="btnSgPreset" style="padding:5px 10px;font-size:12px;">填入新加坡会议预设</button>
+          </div>
+
+          <div class="field">
+            <label>会议主题与口音背景（帮助 Hy-MT3 结合语境修正口音/吞音误听）</label>
+            <textarea id="cMeetingContext" style="min-height:58px;" placeholder="例如：新加坡科技公司产品评审会，说话人多为印度及新加坡华裔英语口音（含 Singlish 与中英混说）。"></textarea>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="cAccentRepair" checked /> 开启口音/吞音 ASR 智能纠错意译（推荐）
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="cUseContext" checked /> 启用上下文连贯翻译（参考前 3 句语境，提升专有指代准确度）
+          </label>
+
+          <div class="field" style="margin-top:10px;margin-bottom:0;">
+            <label>专有名词术语表 <strong>同时注入 Qwen3-ASR 热词 + 翻译术语表</strong></label>
+            <textarea id="cGlossary" placeholder="每行一条（源词 => 目标译词，或单写英文热词）：&#10;PayNow => PayNow&#10;MAS => 新加坡金管局&#10;IMTtrans => 即时译&#10;Q4 OKR => 第四季度 OKR"></textarea>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">
+            <span>实时同传记录</span>
+            <div class="row">
+              <a class="btn" href="/api/export?format=txt" download>导出 TXT</a>
+              <a class="btn" href="/api/export?format=srt" download>导出 SRT</a>
+            </div>
+          </div>
+          <div class="preview-log" id="previewLog">
+            <div style="color:var(--ui-muted);font-size:13px;">尚无记录。点击“开始麦克风实时翻译”或在上方输入测试句子。</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right column: Full Display Customization -->
+      <div>
+        <section class="card">
+          <div class="card-title">
+            <span>独立大屏位置与排版（实时同步）</span>
+            <button class="btn" id="btnResetStyle" style="padding:5px 10px;font-size:12px;">恢复默认样式</button>
+          </div>
+
+          <div class="field">
+            <label>屏幕位置 / 展示模式</label>
+            <div class="seg-group" data-setting="layout">
+              <button class="seg-btn" data-val="fullscreen">全屏滚动</button>
+              <button class="seg-btn" data-val="bottom">底部字幕条</button>
+              <button class="seg-btn" data-val="top">顶部字幕条</button>
+              <button class="seg-btn" data-val="center">居中聚焦</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>双语排版方式</label>
+            <div class="seg-group" data-setting="langView">
+              <button class="seg-btn" data-val="bilingual">双语上下</button>
+              <button class="seg-btn" data-val="target-only">仅显示译文</button>
+              <button class="seg-btn" data-val="split">左右双栏</button>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>文字对齐</label>
+              <div class="seg-group" data-setting="align">
+                <button class="seg-btn" data-val="left">左对齐</button>
+                <button class="seg-btn" data-val="center">居中对齐</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>字体风格</label>
+              <select id="cFontFamily">
+                <option value="system">系统黑体（清晰现代）</option>
+                <option value="noto">思源黑体 / 微软雅黑</option>
+                <option value="serif">衬线宋体（正式演说）</option>
+                <option value="mono">等宽字体（技术分享）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>译文字号 <strong id="vFontSize">54px</strong></label>
+              <input type="range" id="cFontSize" min="24" max="110" step="2" value="54" />
+            </div>
+            <div class="field">
+              <label>原文字号 <strong id="vSourceSize">24px</strong></label>
+              <input type="range" id="cSourceSize" min="14" max="56" step="2" value="24" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>行距 <strong id="vLineHeight">1.35</strong></label>
+              <input type="range" id="cLineHeight" min="1.1" max="1.9" step="0.05" value="1.35" />
+            </div>
+            <div class="field">
+              <label>字重 <strong id="vFontWeight">700</strong></label>
+              <input type="range" id="cFontWeight" min="400" max="900" step="100" value="700" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label>大屏保留条数 <strong id="vMaxLines">6</strong></label>
+              <input type="range" id="cMaxLines" min="1" max="12" step="1" value="6" />
+            </div>
+            <div class="field">
+              <label>字幕条高度（底/顶模式） <strong id="vBarHeight">28%</strong></label>
+              <input type="range" id="cBarHeight" min="14" max="55" step="2" value="28" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>左右留白边距 <strong id="vPadX">6%</strong></label>
+            <input type="range" id="cPadX" min="2" max="20" step="1" value="6" />
+          </div>
+
+          <div class="field">
+            <label>配色预设</label>
+            <div class="seg-group" id="themePresets">
+              <button class="seg-btn" data-theme="cinema">影院深空</button>
+              <button class="seg-btn" data-theme="dark">纯黑高对比</button>
+              <button class="seg-btn" data-theme="light">明亮白底</button>
+              <button class="seg-btn" data-theme="chroma-green">绿幕抠像</button>
+              <button class="seg-btn" data-theme="chroma-blue">蓝幕抠像</button>
+            </div>
+          </div>
+
+          <div class="form-grid-2" style="margin-top:10px;">
+            <div class="field">
+              <label>背景色 / 不透明度 <strong id="vBgOpacity">100%</strong></label>
+              <div class="row">
+                <input type="color" id="cBgColor" value="#07090f" />
+                <input type="range" id="cBgOpacity" min="0" max="100" step="5" value="100" style="flex:1;" />
+              </div>
+            </div>
+            <div class="field">
+              <label>译文 / 原文 / 草稿颜色</label>
+              <div class="row">
+                <input type="color" id="cTextColor" value="#f8fafc" title="译文主色" />
+                <input type="color" id="cSourceColor" value="#94a3b8" title="原文辅色" />
+                <input type="color" id="cDraftColor" value="#93c5fd" title="实时草稿色" />
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;">
+            <label class="checkbox-row"><input type="checkbox" id="cSwapOrder" /> 原文显示在译文上方 / 左侧</label>
+            <label class="checkbox-row"><input type="checkbox" id="cShadow" checked /> 启用字幕阴影/描边（远距离投影更清晰）</label>
+            <label class="checkbox-row"><input type="checkbox" id="cStatusDot" checked /> 大屏右上角显示实时状态指示灯</label>
+            <label class="checkbox-row"><input type="checkbox" id="cClock" /> 大屏右上角显示当前时间</label>
+            <label class="checkbox-row"><input type="checkbox" id="cAutoHide" checked /> 鼠标静止后自动隐藏大屏指针</label>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/control.js"></script>
+</body>
+</html>

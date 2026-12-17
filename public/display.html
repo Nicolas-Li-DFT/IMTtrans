@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IMTtrans · 独立实时字幕大屏</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="display-body with-shadow">
+  <!-- Subtle status corner HUD -->
+  <div class="display-hud" id="displayHud">
+    <div class="hud-pill" id="statusPill">
+      <span class="live-dot" id="liveDot"></span>
+      <span id="statusText">待机</span>
+    </div>
+    <div class="hud-pill" id="clockPill" style="display:none;">00:00:00</div>
+  </div>
+
+  <!-- Auto-hidden floating quick bar (appears on mouse move) -->
+  <div class="display-quickbar" id="quickbar">
+    <button class="quick-btn primary" id="btnMic">开始拾音 (Space)</button>
+    <button class="quick-btn" id="btnFullscreen">全屏 (F)</button>
+    <button class="quick-btn" id="btnPause">暂停 (P)</button>
+    <button class="quick-btn" id="btnClear">清屏 (C)</button>
+    <button class="quick-btn" id="btnDrawer">显示设置 (S)</button>
+    <a class="quick-btn" href="/control" target="_blank" style="text-decoration:none;">控制台</a>
+  </div>
+
+  <!-- Main subtitle stage -->
+  <main class="display-stage layout-fullscreen" id="stage">
+    <section class="subtitle-viewport" id="viewport">
+      <div class="subtitle-list" id="subtitleList">
+        <div class="empty-hint" id="emptyHint">
+          IMTtrans 本地实时会议翻译已就绪 — 按 Space 开始麦克风拾音，或按 F 进入全屏
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Quick Settings Drawer (press S or click 显示设置) -->
+  <aside class="display-drawer" id="drawer">
+    <div class="drawer-header">
+      <h3>大屏快速设置</h3>
+      <button class="quick-btn" id="btnCloseDrawer">关闭</button>
+    </div>
+
+    <div class="field">
+      <label>翻译方向</label>
+      <div class="seg-group" data-setting="direction">
+        <button class="seg-btn" data-val="en2zh">英 → 中</button>
+        <button class="seg-btn" data-val="zh2en">中 → 英</button>
+        <button class="seg-btn" data-val="auto">自动</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>高精度语音识别引擎</label>
+      <select id="dAsrEngine">
+        <option value="qwen3">Qwen3-ASR 0.6B（抗印度/新加坡重口音+吞音）</option>
+        <option value="parakeet">Parakeet-TDT 0.6B（极速纯英）</option>
+        <option value="sensevoice">SenseVoice-Small（超轻量）</option>
+      </select>
+    </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="dAccentStable" /> 重口音稳健模式（仅定稿出译文，防闪烁）
+    </label>
+
+    <div class="field">
+      <label>屏幕位置 / 布局</label>
+      <div class="seg-group" data-setting="layout">
+        <button class="seg-btn" data-val="fullscreen">全屏</button>
+        <button class="seg-btn" data-val="bottom">底部</button>
+        <button class="seg-btn" data-val="top">顶部</button>
+        <button class="seg-btn" data-val="center">居中</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>语言排版</label>
+      <div class="seg-group" data-setting="langView">
+        <button class="seg-btn" data-val="bilingual">双语</button>
+        <button class="seg-btn" data-val="target-only">纯译文</button>
+        <button class="seg-btn" data-val="split">左右分栏</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>配色主题</label>
+      <select id="dTheme">
+        <option value="cinema">影院深空（推荐）</option>
+        <option value="dark">纯黑高对比</option>
+        <option value="light">明亮白底</option>
+        <option value="chroma-green">绿幕抠像 (#00FF00)</option>
+        <option value="chroma-blue">蓝幕抠像 (#0000FF)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>译文字号 <strong id="dFontSizeVal">54px</strong></label>
+      <input type="range" id="dFontSize" min="24" max="110" step="2" value="54" />
+    </div>
+
+    <div class="field">
+      <label>原文字号 <strong id="dSourceSizeVal">24px</strong></label>
+      <input type="range" id="dSourceSize" min="14" max="56" step="2" value="24" />
+    </div>
+
+    <div class="field">
+      <label>显示条数 <strong id="dMaxLinesVal">6</strong></label>
+      <input type="range" id="dMaxLines" min="1" max="12" step="1" value="6" />
+    </div>
+
+    <div class="field">
+      <label>左右边距 <strong id="dPadXVal">6%</strong></label>
+      <input type="range" id="dPadX" min="2" max="20" step="1" value="6" />
+    </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="dSwapOrder" /> 原文在译文上方 / 左侧
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" id="dShadow" checked /> 启用文字阴影描边
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" id="dClock" /> 右上角显示时钟
+    </label>
+
+    <div class="shortcut-hints">
+      <div><kbd>F</kbd> 切换全屏 &nbsp; <kbd>Space</kbd> 开始/停止拾音</div>
+      <div><kbd>S</kbd> 打开/收起本设置 &nbsp; <kbd>P</kbd> 暂停翻译</div>
+      <div><kbd>C</kbd> 清屏 &nbsp; <kbd>+</kbd> / <kbd>-</kbd> 实时调节字号</div>
+    </div>
+  </aside>
+
+  <script type="module" src="/display.js"></script>
+</body>
+</html>

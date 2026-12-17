@@ -1,0 +1,6 @@
+node_modules/
+bin/
+models/
+.env
+*.log
+.DS_Store

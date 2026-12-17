@@ -1,0 +1,20 @@
+{
+  "name": "imttrans",
+  "version": "1.0.0",
+  "description": "100% local, CPU-only real-time EN-ZH meeting subtitle translator with accent-robust ASR and dual-screen display",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nicolas-Li-DFT/IMTtrans.git"
+  },
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node src/server.mjs",
+    "test": "node tests/smoke.mjs"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "^2.0.3",
+    "ws": "^8.18.0"
+  }
+}

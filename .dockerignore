@@ -1,0 +1,8 @@
+node_modules
+bin
+models
+.git
+.github
+.env
+*.log
+start.bat
